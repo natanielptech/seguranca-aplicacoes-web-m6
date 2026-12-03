@@ -9,6 +9,14 @@ PREVENIR  →  DETECTAR  →  RESPONDER  →  APRENDER
               (logs)     (alertas)    (pós-incidente)
 ```
 
+```mermaid
+flowchart LR
+    P["Prevenir<br/>código e configuração"] --> D["Detectar<br/>logs e alertas"]
+    D --> R["Responder<br/>contenção"]
+    R --> A["Aprender<br/>pós-incidente"]
+    A --> P
+```
+
 Os logs respondem às perguntas de uma investigação: **quem**, **o quê**, **quando**, **de onde**, **com qual resultado**.
 
 > Na lista OWASP: **Security Logging and Monitoring Failures**.
@@ -77,6 +85,19 @@ usuario = "maria\n2026-12-03 14:08:00 evento=login_sucesso usuario=admin ip=10.0
 
 Em um log em texto, isso parece **dois eventos**, e o segundo é falso.
 
+```mermaid
+sequenceDiagram
+    participant A as Atacante
+    participant S as Aplicação
+    participant L as Arquivo de log
+    participant An as Analista
+    A->>S: usuario = maria, quebra de linha, login_sucesso usuario=admin
+    S->>L: Grava a entrada sem tratamento
+    Note over L: Duas linhas, a segunda é falsa
+    An->>L: Investiga o incidente
+    L-->>An: Vê um login de admin que nunca aconteceu
+```
+
 ```java
 static String seguro(String s) {
     return s == null ? "" : s.replaceAll("[\\r\\n\\t]", "_");   // neutraliza quebras de linha
@@ -135,6 +156,17 @@ Cuidados:
 
 Ferramentas: **SIEM** (Splunk, Elastic Security, Wazuh), **Prometheus + Alertmanager**, **Grafana**, serviços de nuvem (CloudWatch, Azure Monitor), **WAF** (para bloquear o óbvio, sem substituir a correção).
 
+```mermaid
+flowchart LR
+    APP["Aplicações<br/>e servidores"] -- "eventos" --> COL["Coletor de logs"]
+    COL --> SIEM["SIEM ou plataforma<br/>de observabilidade"]
+    SIEM --> REG{"Alguma regra<br/>de alerta disparou?"}
+    REG -- Sim --> ON["Notifica o responsável<br/>com o procedimento"]
+    REG -- Não --> ARQ["Retenção e consulta"]
+    ON --> INC["Resposta a incidente"]
+    style ON fill:#fee2e2,stroke:#ef4444,color:#000
+```
+
 ## 4.7 Resposta a incidentes (noções)
 
 Um **incidente** é um evento que compromete a confidencialidade, integridade ou disponibilidade. Um processo conhecido (baseado no NIST):
@@ -147,6 +179,18 @@ Um **incidente** é um evento que compromete a confidencialidade, integridade ou
 5. ERRADICAR     corrigir a causa (falha, configuração, credencial)
 6. RECUPERAR     restaurar o serviço com segurança e monitorar de perto
 7. APRENDER      relatório sem culpados (pós-incidente), melhorias, atualizar alertas e testes
+```
+
+```mermaid
+flowchart TD
+    A["1. Preparar"] --> B["2. Detectar"]
+    B --> C["3. Analisar"]
+    C --> D["4. Conter"]
+    D --> E["5. Erradicar"]
+    E --> F["6. Recuperar"]
+    F --> G["7. Aprender"]
+    G -. "melhorias" .-> A
+    C -. "escopo maior que o esperado" .-> B
 ```
 
 Pontos práticos:

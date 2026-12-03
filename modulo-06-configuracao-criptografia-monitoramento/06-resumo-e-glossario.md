@@ -27,6 +27,33 @@ LOGS E MONITORAMENTO
   Resposta a incidentes: preparar → detectar → conter → erradicar → recuperar → aprender
 ```
 
+Visão geral do módulo:
+
+```mermaid
+mindmap
+  root((Módulo 6))
+    Configuração
+      Dev diferente de produção
+      Segredos fora do código
+      Menor privilégio
+      Cabeçalhos e cookies
+    Dados
+      Hash para senha
+      AES-GCM para dados
+      TLS em trânsito
+      Chaves no KMS
+    Dependências
+      Inventário e SBOM
+      CVE, CVSS, EPSS
+      Atualizar em passos pequenos
+      Código seguro como segunda camada
+    Logs
+      Registrar o certo
+      Nunca senha ou token
+      Injeção de linha
+      Alertas e incidentes
+```
+
 ## 6.2 Conexão com os módulos anteriores
 
 | Falha / controle | Módulo | Defesa neste módulo |

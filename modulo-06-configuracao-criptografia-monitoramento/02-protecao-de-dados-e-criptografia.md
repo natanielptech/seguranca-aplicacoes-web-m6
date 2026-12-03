@@ -44,6 +44,15 @@ Precisa LER o dado de novo?
    └─ Sim, precisa recuperar         → CRIPTOGRAFIA (AES-256-GCM) com chave bem guardada
 ```
 
+```mermaid
+flowchart TD
+    Q{"Precisa ler o dado<br/>de novo?"}
+    Q -- "Não, só conferir<br/>a senha" --> H["Hash de senha com salt<br/>Argon2id ou BCrypt"]
+    Q -- "Não, só verificar<br/>integridade" --> S["SHA-256 ou HMAC"]
+    Q -- "Sim, precisa<br/>recuperar" --> E["Criptografia<br/>AES-256-GCM"]
+    E --> K["Chave guardada à parte<br/>KMS ou Vault"]
+```
+
 Erros clássicos:
 
 | Erro | Por que é ruim |
@@ -79,6 +88,21 @@ server.ssl.enabled-protocols=TLSv1.3,TLSv1.2
 
 > Verifique com ferramentas como **SSL Labs** (<https://www.ssllabs.com/ssltest/>) ou `testssl.sh`.
 
+Visão simplificada do que acontece quando o navegador abre uma página HTTPS:
+
+```mermaid
+sequenceDiagram
+    participant N as Navegador
+    participant S as Servidor
+    N->>S: ClientHello, versões e cifras aceitas
+    S-->>N: Certificado e parâmetros de chave
+    N->>N: Valida o certificado, cadeia, domínio e validade
+    N->>S: Parâmetros de chave do cliente
+    Note over N,S: As duas pontas derivam a mesma chave de sessão
+    N->>S: Dados cifrados com a chave de sessão
+    S-->>N: Dados cifrados com a chave de sessão
+```
+
 ## 2.4 Dados armazenados
 
 | Camada | Proteção |
@@ -113,6 +137,21 @@ Pontos importantes:
 - A **chave** vem de um cofre (KMS/Vault) e é **rotacionada**; sem ela, o dado é inútil, por isso o cofre é crítico.
 - Em produção, prefira uma biblioteca de alto nível (por exemplo, **Google Tink**, **Spring Security Crypto** `Encryptors`) que já evita esses erros.
 
+O que o **GCM** oferece além do sigilo é a **integridade**: se alguém alterar o dado cifrado, a operação **falha**. No modo ECB, a alteração passa despercebida (você verá isso no laboratório Java):
+
+```mermaid
+sequenceDiagram
+    participant A as Aplicação
+    participant D as Banco ou arquivo
+    participant X as Atacante
+    A->>D: Grava IV, texto cifrado e tag, com AES-GCM
+    X->>D: Altera 1 bit do texto cifrado
+    A->>D: Lê o registro
+    A->>A: Confere a tag de autenticação
+    Note over A: A tag não confere, a operação falha e gera alerta
+    Note over A,D: Em AES-ECB a alteração passaria em silêncio
+```
+
 ## 2.5 Gestão de chaves
 
 A criptografia só é tão forte quanto o **segredo da chave**.
@@ -124,6 +163,16 @@ A criptografia só é tão forte quanto o **segredo da chave**.
 | **Chaves diferentes** por finalidade/ambiente | Um vazamento não abre tudo |
 | **Backup** seguro das chaves | Perder a chave = perder os dados |
 | **Auditoria** de uso da chave | Detectar abuso |
+
+Um desenho muito usado para organizar as chaves é a **criptografia em envelope**: uma chave-mestra (KEK) fica no KMS e protege as chaves de dados (DEK), que por sua vez cifram os dados. Girar a KEK recifra apenas as DEKs, não todo o banco.
+
+```mermaid
+flowchart LR
+    KMS["KMS ou HSM<br/>chave-mestra KEK"] -- "cifra e decifra" --> DEK["Chave de dados DEK<br/>guardada cifrada"]
+    DEK -- "cifra" --> DADO["Dado do usuário"]
+    DADO --> BD[("Banco<br/>dado cifrado + DEK cifrada")]
+    DEK --> BD
+```
 
 ## 2.6 Permissões e retenção
 

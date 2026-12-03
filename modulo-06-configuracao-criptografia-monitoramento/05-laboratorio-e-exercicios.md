@@ -10,6 +10,14 @@ A equipe da "Loja Segura" pediu uma **revisão rápida** antes de ir para produ�
 1. ENCONTRAR → 2. ENTENDER → 3. CLASSIFICAR → 4. CORRIGIR → 5. VERIFICAR
 ```
 
+```mermaid
+flowchart LR
+    A["1. Encontrar"] --> B["2. Entender"]
+    B --> C["3. Classificar<br/>probabilidade x impacto"]
+    C --> D["4. Corrigir"]
+    D --> E["5. Verificar"]
+```
+
 ### Arquivo 1: `src/main/resources/application.properties` (versionado no Git)
 
 ```properties
@@ -211,3 +219,7 @@ return ResponseEntity.status(500).body(Map.of("erro", "Erro interno"));
 - [ ] Cada achado tem **risco**, **correção** e **verificação**?
 
 **Próximo:** [6. Resumo e glossário](06-resumo-e-glossario.md)
+
+## 5.7 Parte opcional: laboratório Java
+
+Depois da revisão em papel, **veja os mesmos problemas acontecendo** em uma aplicação de verdade: o [laboratório Java do módulo](07-laboratorio-java-configuracao-seguranca.md) tem bibliotecas antigas com CVE, criptografia ECB x GCM, endpoints de diagnóstico expostos e logs forjáveis, sempre com a versão vulnerável ao lado da segura.

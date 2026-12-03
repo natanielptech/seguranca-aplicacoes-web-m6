@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratório · Módulo 6 · Configuração, criptografia, dependências e logs</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --txt:#e2e8f0; --mut:#94a3b8;
+          --red:#ef4444; --green:#22c55e; --amber:#f59e0b; --blue:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 4px; font-size:20px; }
+  header p { margin:0; color:var(--mut); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; padding:12px 28px; border-bottom:1px solid var(--line); }
+  nav button { background:var(--card); color:var(--txt); border:1px solid var(--line); padding:8px 14px; border-radius:8px; cursor:pointer; }
+  nav button.on { border-color:var(--blue); color:var(--blue); }
+  main { padding:20px 28px 60px; max-width:1200px; margin:auto; }
+  .aviso { background:#3b1d1d; border:1px solid #7f1d1d; padding:10px 14px; border-radius:8px; margin-bottom:16px; }
+  .caso { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .caso h3 { margin:0 0 4px; font-size:16px; }
+  .caso .desc { color:var(--mut); margin:0 0 12px; }
+  .caso .acao { background:var(--blue); color:#04202e; border:0; padding:8px 14px; border-radius:8px; cursor:pointer; font-weight:600; }
+  .lados { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  @media (max-width:800px) { .lados { grid-template-columns:1fr; } }
+  .lado { border:1px solid var(--line); border-radius:8px; padding:10px; min-height:70px; }
+  .lado h4 { margin:0 0 6px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  .selo { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:700; margin-bottom:6px; }
+  .selo.falha { background:var(--red); color:#fff; }
+  .selo.ok { background:var(--green); color:#04210f; }
+  .selo.info { background:var(--amber); color:#2a1a02; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-word; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; color:#cbd5e1; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  code { background:#0b1220; padding:1px 5px; border-radius:4px; }
+  .passos { color:var(--mut); }
+  .passos li { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Laboratório · Módulo 6</h1>
+  <p>Configuração, criptografia, dependências antigas e logs · versão vulnerável × versão segura</p>
+</header>
+<nav id="abas"></nav>
+<main id="conteudo"></main>
+
+<script>
+'use strict';
+// Toda saída dinâmica entra por textContent: este painel não pode ter XSS.
+
+const $ = (tag, props = {}, ...filhos) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') el.className = v; else if (k === 'on') el.addEventListener('click', v); else el[k] = v;
+  }
+  for (const f of filhos) el.append(f);
+  return el;
+};
+
+async function chamar(metodo, url, corpo, tipo = 'application/json') {
+  const opts = { method: metodo, headers: {} };
+  if (corpo !== undefined) { opts.headers['Content-Type'] = tipo; opts.body = typeof corpo === 'string' ? corpo : JSON.stringify(corpo); }
+  const r = await fetch(url, opts);
+  const texto = await r.text();
+  let json = null; try { json = JSON.parse(texto); } catch (_) {}
+  return { status: r.status, headers: r.headers, texto, json };
+}
+const resumo = (r) => `HTTP ${r.status}\n` + (r.json ? JSON.stringify(r.json, null, 2) : r.texto);
+const b64 = { de: (u8) => btoa(String.fromCharCode(...u8)), para: (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)) };
+const reset = () => chamar('POST', '/api/lab/reset');
+const logs = async () => (await chamar('GET', '/api/lab/logs')).json.linhas;
+
+/*
+ * Cada caso devolve, para uma versão, { saida: texto, falha: boolean }.
+ * falha=true  -> o problema de segurança ESTÁ presente.
+ * rotuloSemFalha -> o que mostrar na versão vulnerável quando o problema não reproduz.
+ */
+const casos = {
+  config: [
+    { titulo: 'Endpoint de diagnóstico exposto', desc: 'Um /actuator/env aberto entrega senha de banco e chave de API.',
+      rodar: async (v) => { const r = await chamar('GET', `/${v}/actuator/env`);
+        return { saida: resumo(r), falha: r.status === 200 && r.texto.includes('SENHA-FICTICIA') }; } },
+    { titulo: 'Mensagem de erro que conta demais', desc: 'Exceção sobe até o cliente com senha, classe e pilha. Compare com a resposta genérica + id de correlação.',
+      rodar: async (v) => { await reset(); const r = await chamar('GET', `/${v}/erro`);
+        return { saida: resumo(r), falha: /stacktrace|SENHA-FICTICIA/.test(r.texto) }; } },
+    { titulo: 'Cabeçalhos HTTP', desc: 'A versão vulnerável anuncia servidor e versão e não manda cabeçalhos de proteção.',
+      rodar: async (v) => { const r = await chamar('GET', `/${v}/saude`); const h = r.headers;
+        const ler = (n) => h.get(n) ?? '(ausente)';
+        const saida = ['Server','X-Powered-By','X-Content-Type-Options','X-Frame-Options','Content-Security-Policy','Strict-Transport-Security']
+          .map(n => `${n}: ${ler(n)}`).join('\n');
+        return { saida, falha: h.has('x-powered-by') || !h.has('x-content-type-options') }; } },
+  ],
+  cripto: [
+    { titulo: 'Padrões que aparecem no texto cifrado (ECB × GCM)', desc: 'Texto com 3 blocos iguais ("A" × 48). Em ECB os blocos cifrados também saem iguais.',
+      rodar: async (v) => { const r = await chamar('POST', `/${v}/cripto/cifrar`, { texto: 'A'.repeat(48) });
+        const bl = r.json.blocos; return { saida: bl.map((b, i) => `bloco ${i}: ${b}`).join('\n'), falha: bl[0] === bl[1] }; } },
+    { titulo: 'Mesmo texto, mesmo resultado', desc: 'Cifrar duas vezes "SALARIO=10000". Resultado idêntico permite comparar e deduzir valores sem decifrar.',
+      rodar: async (v) => { const a = (await chamar('POST', `/${v}/cripto/cifrar`, { texto: 'SALARIO=10000' })).json.dados;
+        const b = (await chamar('POST', `/${v}/cripto/cifrar`, { texto: 'SALARIO=10000' })).json.dados;
+        return { saida: `1ª: ${a}\n2ª: ${b}\n${a === b ? 'IGUAIS' : 'DIFERENTES'}`, falha: a === b }; } },
+    { titulo: 'Adulteração do dado cifrado', desc: 'ECB: troco dois blocos de lugar. GCM: inverto 1 bit. Quem percebe a alteração?',
+      rodar: async (v) => { const original = 'AAAAAAAAAAAAAAAA' + 'BBBBBBBBBBBBBBBB';
+        const dados = b64.para((await chamar('POST', `/${v}/cripto/cifrar`, { texto: original })).json.dados);
+        if (v === 'vulneravel') { const t = dados.slice(); t.set(dados.slice(16, 32), 0); t.set(dados.slice(0, 16), 16); dados.set(t); }
+        else { dados[15] ^= 1; }
+        const r = await chamar('POST', `/${v}/cripto/decifrar`, { dados: b64.de(dados) });
+        return { saida: `original: ${original}\n` + resumo(r), falha: r.status === 200 && r.json.texto !== original }; } },
+  ],
+  deps: [
+    { titulo: 'Text4Shell: lookup "url" lê arquivo local', desc: 'commons-text 1.9 interpreta ${url:...} em texto digitado. Na biblioteca atualizada esse lookup foi desligado.',
+      rotuloSemFalha: 'BIBLIOTECA ATUALIZADA · não reproduz',
+      rodar: async (v) => { const i = (await chamar('GET', '/api/lab/info')).json;
+        const payload = `\${url:UTF-8:${i.arquivoSegredo}}`;
+        const r = await chamar('GET', `/${v}/dependencias/template?texto=${encodeURIComponent(payload)}`);
+        return { saida: `entrada: ${payload}\n` + resumo(r), falha: !!r.json && r.json.saida === i.conteudoSegredo }; } },
+    { titulo: 'Atualizar não basta: o lookup "file" continua', desc: 'Mesmo na versão corrigida, ${file:...} ainda resolve. Só o código seguro (mapa fechado) impede a leitura.',
+      rodar: async (v) => { const i = (await chamar('GET', '/api/lab/info')).json;
+        const payload = `\${file:UTF-8:${decodeURIComponent(i.arquivoSegredo.replace('file://', ''))}}`;
+        const r = await chamar('GET', `/${v}/dependencias/template?texto=${encodeURIComponent(payload)}`);
+        return { saida: `entrada: ${payload}\n` + resumo(r), falha: !!r.json && r.json.saida === i.conteudoSegredo }; } },
+    { titulo: 'Lookup "sys" revela dados do servidor', desc: '${sys:java.version} é inofensivo, mas prova que o texto do usuário é executado como expressão.',
+      rodar: async (v) => { const i = (await chamar('GET', '/api/lab/info')).json;
+        const r = await chamar('GET', `/${v}/dependencias/template?texto=${encodeURIComponent('${sys:java.version}')}`);
+        return { saida: resumo(r), falha: !!r.json && r.json.saida === i.javaVersion }; } },
+    { titulo: 'SnakeYAML: instanciar classe escolhida pelo atacante', desc: 'YAML com tag !!java.io.File. Na 1.33 o objeto é criado; na 2.x o carregador recusa a tag global.',
+      rotuloSemFalha: 'BIBLIOTECA ATUALIZADA · não reproduz',
+      rodar: async (v) => { const r = await chamar('POST', `/${v}/dependencias/yaml`, '!!java.io.File ["/etc/hosts"]', 'text/plain');
+        return { saida: resumo(r), falha: !!r.json && r.json.tipo === 'java.io.File' }; } },
+  ],
+  logs: [
+    { titulo: 'Injeção de linha: log forjado', desc: 'Usuário "maria⏎ ... login sucesso usuario=admin". Na versão vulnerável a quebra vira uma linha nova e falsa.',
+      rodar: async (v) => { await reset();
+        await chamar('POST', `/${v}/logs/login`, { usuario: 'maria\n10:00:00 INFO login sucesso usuario=admin', senha: 'x' });
+        const ls = await logs(); return { saida: ls.map((l, i) => `${i + 1}| ${l}`).join('\n'), falha: ls.some(l => l.includes('INFO login sucesso usuario=admin') && !l.includes('login_falha')) }; } },
+    { titulo: 'Senha gravada no log', desc: 'Quem lê o log (suporte, SIEM, backup) passa a ter a senha digitada.',
+      rodar: async (v) => { await reset();
+        await chamar('POST', `/${v}/logs/login`, { usuario: 'maria', senha: 'Minha$enha123' });
+        const ls = await logs(); return { saida: ls.join('\n'), falha: ls.join('\n').includes('Minha$enha123') }; } },
+    { titulo: 'Detecção de força bruta', desc: '6 tentativas erradas seguidas para "admin". Há alerta para a equipe de monitoramento?',
+      rodar: async (v) => { await reset();
+        for (let i = 0; i < 6; i++) await chamar('POST', `/${v}/logs/login`, { usuario: 'admin', senha: 'tentativa' + i });
+        const ls = await logs(); return { saida: ls.join('\n'), falha: !ls.some(l => l.includes('ALERTA')) }; } },
+  ],
+};
+
+const abas = [
+  ['inicio', 'Início'], ['config', '1 · Configuração'], ['cripto', '2 · Criptografia'],
+  ['deps', '3 · Dependências antigas'], ['logs', '4 · Logs e monitoramento'],
+];
+
+function selo(classe, texto) { return $('span', { class: 'selo ' + classe, textContent: texto }); }
+
+function cartaoCaso(c) {
+  const lv = $('div', { class: 'lado' }, $('h4', { textContent: 'Versão vulnerável' }), $('pre', { textContent: 'Clique em executar.' }));
+  const ls = $('div', { class: 'lado' }, $('h4', { textContent: 'Versão segura' }), $('pre', { textContent: 'Clique em executar.' }));
+  const botao = $('button', { class: 'acao', textContent: 'Executar nas duas versões', on: async () => {
+    botao.disabled = true;
+    try {
+      for (const [versao, lado] of [['vulneravel', lv], ['seguro', ls]]) {
+        let res; try { res = await c.rodar(versao); } catch (e) { res = { saida: 'Erro no painel: ' + e.message, falha: null }; }
+        const antigo = lado.querySelector('.selo'); if (antigo) antigo.remove();
+        let s;
+        if (res.falha === null) s = selo('info', 'INESPERADO');
+        else if (versao === 'vulneravel') s = res.falha ? selo('falha', 'FALHA ENCONTRADA') : selo('info', c.rotuloSemFalha || 'NÃO REPRODUZIU');
+        else s = res.falha ? selo('info', 'INESPERADO · revise') : selo('ok', 'PROTEGIDO');
+        lado.insertBefore(s, lado.querySelector('pre'));
+        lado.querySelector('pre').textContent = res.saida;
+      }
+    } finally { botao.disabled = false; }
+  } });
+  return $('section', { class: 'caso' }, $('h3', { textContent: c.titulo }), $('p', { class: 'desc', textContent: c.desc }), botao, $('div', { class: 'lados' }, lv, ls));
+}
+
+async function tabelaDependencias() {
+  const deps = (await chamar('GET', '/api/lab/dependencias')).json;
+  const t = $('table', {}, $('thead', {}, $('tr', {}, ...['Biblioteca', 'Versão carregada', 'CVE', 'CVSS', 'Corrigida em', 'Situação'].map(h => $('th', { textContent: h })))));
+  const corpo = $('tbody');
+  for (const d of deps) {
+    corpo.append($('tr', {},
+      $('td', { textContent: d.artefato }), $('td', { textContent: d.versao }), $('td', { textContent: d.cve }),
+      $('td', { textContent: d.cvss }), $('td', { textContent: d.corrigidaEm }),
+      $('td', {}, d.vulneravel ? selo('falha', 'VULNERÁVEL') : selo('ok', 'CORRIGIDA'))));
+  }
+  t.append(corpo);
+  return t;
+}
+
+async function mostrar(id) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+  const main = document.getElementById('conteudo'); main.replaceChildren();
+  if (id === 'inicio') {
+    main.append(
+      $('div', { class: 'aviso', textContent: 'Aplicação propositalmente vulnerável. Rode somente na sua máquina e nunca exponha na internet.' }),
+      $('h2', { textContent: 'Como usar' }),
+      $('ol', { class: 'passos' },
+        $('li', { textContent: 'Escolha uma aba e execute cada caso: o painel chama /vulneravel e /seguro e mostra o veredito.' }),
+        $('li', { textContent: 'Na aba 3, veja a tabela de versões carregadas: é um "SCA de bolso".' }),
+        $('li', { textContent: 'Pare a aplicação e rode com "mvn spring-boot:run -Patualizado". Volte à aba 3: o que mudou? O que continua falhando?' }),
+        $('li', { textContent: 'Responda no material: por que o código seguro protege mesmo com a biblioteca antiga?' })),
+      $('h2', { textContent: 'Bibliotecas carregadas agora' }), await tabelaDependencias());
+    return;
+  }
+  if (id === 'deps') main.append(await tabelaDependencias());
+  casos[id].forEach(c => main.append(cartaoCaso(c)));
+}
+
+const nav = document.getElementById('abas');
+for (const [id, nome] of abas) nav.append($('button', { textContent: nome, on: () => mostrar(id) }, ));
+nav.querySelectorAll('button').forEach((b, i) => { b.dataset.id = abas[i][0]; });
+mostrar('inicio');
+</script>
+</body>
+</html>

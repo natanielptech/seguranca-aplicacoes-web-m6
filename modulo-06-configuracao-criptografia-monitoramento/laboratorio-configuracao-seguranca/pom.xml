@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>br.com.curso</groupId>
+    <artifactId>laboratorio-configuracao-seguranca</artifactId>
+    <version>1.0.0</version>
+    <name>laboratorio-configuracao-seguranca</name>
+    <description>Laboratório didático: configuração, criptografia, dependências antigas e logs</description>
+
+    <properties>
+        <java.version>25</java.version>
+        <!--
+          BIBLIOTECAS PROPOSITALMENTE ANTIGAS (somente laboratório!)
+          commons-text 1.9   -> CVE-2022-42889 (Text4Shell), corrigida na 1.10.0
+          snakeyaml    1.33  -> CVE-2022-1471, corrigida na 2.0
+          Para "atualizar" e ver a falha desaparecer:  mvn spring-boot:run -Patualizado
+        -->
+        <commons-text.version>1.9</commons-text.version>
+        <snakeyaml.version>1.33</snakeyaml.version>
+    </properties>
+
+    <profiles>
+        <profile>
+            <id>atualizado</id>
+            <properties>
+                <commons-text.version>1.12.0</commons-text.version>
+                <snakeyaml.version>2.3</snakeyaml.version>
+            </properties>
+        </profile>
+    </profiles>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+
+        <!-- VULNERÁVEL DE PROPÓSITO: versões fixadas pelas propriedades acima -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-text</artifactId>
+            <version>${commons-text.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+            <version>${snakeyaml.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

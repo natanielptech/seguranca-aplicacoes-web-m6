@@ -8,6 +8,16 @@ Parte relevante das invasões não explora um bug no código: explora algo **mal
 Mesmo código + configuração diferente = risco diferente
 ```
 
+```mermaid
+flowchart LR
+    C["Mesmo código"] --> D["Configuração de desenvolvimento"]
+    C --> P["Configuração de produção"]
+    D --> D1["Console do banco aberto<br/>Erros com pilha<br/>Logs em DEBUG<br/>Senhas de teste"]
+    P --> P1["Console desligado<br/>Erros genéricos<br/>Logs mínimos<br/>Segredos no cofre"]
+    style D1 fill:#fee2e2,stroke:#ef4444,color:#000
+    style P1 fill:#dcfce7,stroke:#22c55e,color:#000
+```
+
 ## 1.2 Desenvolvimento x produção
 
 Em desenvolvimento queremos **conveniência**; em produção, **mínima exposição**.
@@ -84,6 +94,21 @@ jwt.secret=minha-chave
 
 Quem vê o repositório (colega, ex-colaborador, repositório público por engano, backup, log de CI) vê os segredos.
 
+```mermaid
+flowchart LR
+    subgraph ERRADO["❌ Segredo no repositório"]
+        direction LR
+        A1["Pessoa desenvolvedora"] --> A2["application.properties<br/>com a senha"]
+        A2 --> A3["Git, histórico,<br/>forks e clones"]
+        A3 --> A4["Qualquer pessoa<br/>com acesso ao repositório"]
+    end
+    subgraph CERTO["✅ Segredo fora do código"]
+        direction LR
+        B1["Cofre de segredos<br/>Vault, KMS, gerenciador da nuvem"] --> B2["Variável de ambiente<br/>injetada no deploy"]
+        B2 --> B3["Aplicação lê<br/>em tempo de execução"]
+    end
+```
+
 ### Onde eles ficam
 
 | Opção | Uso |
@@ -117,6 +142,16 @@ Além disso:
 3. Remover do histórico (git filter-repo / BFG), se necessário, mas sem confiar nisso
 4. Corrigir a causa (variável de ambiente, .gitignore, revisão)
 5. Prevenir: varredura automática de segredos
+```
+
+```mermaid
+flowchart TD
+    V["Segredo vazou"] --> R["1. Revogar e trocar<br/>agora"]
+    R --> L["2. Conferir nos logs<br/>se foi usado"]
+    L --> H["3. Limpar o histórico<br/>se necessário"]
+    H --> C["4. Corrigir a causa"]
+    C --> P["5. Prevenir<br/>varredura automática"]
+    style R fill:#fee2e2,stroke:#ef4444,color:#000
 ```
 
 Ferramentas de detecção: **Gitleaks**, **TruffleHog**, **GitHub secret scanning**, *hooks* de pré-commit.
